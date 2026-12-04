@@ -1,8 +1,5 @@
 export default function Stats({ documents }) {
-  const totalChunks = documents.reduce(
-    (sum, doc) => sum + doc.chunkCount,
-    0
-  );
+  const totalChunks = documents.reduce((sum, doc) => sum + doc.chunkCount, 0);
 
   return (
     <div>
@@ -23,9 +20,7 @@ export default function Stats({ documents }) {
 
         <div className="flex justify-between">
           <span className="text-slate-500">Embedding</span>
-          <span className="font-medium text-xs">
-            all-MiniLM-L6-v2
-          </span>
+          <span className="font-medium text-xs">paraphrase-MiniLM-L3-v2</span>
         </div>
       </div>
     </div>

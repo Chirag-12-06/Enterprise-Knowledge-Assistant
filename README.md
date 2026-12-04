@@ -1,8 +1,8 @@
 # Enterprise Knowledge Assistant
 
-A Retrieval-Augmented Generation (RAG) application that allows users to upload documents, process their content into recursively split chunks, generate vector embeddings, and interact with them through a context-aware conversational interface.
+A Retrieval-Augmented Generation (RAG) application that allows users to upload documents, process their content into recursively split chunks, generate vector embeddings through a dedicated service, and interact with them through a context-aware conversational interface.
 
-The system combines **MongoDB Atlas Vector Search**, **Sentence Transformers**, **FastAPI**, **Node.js**, and **React** to provide semantic document search and persistent conversational interactions.
+The system combines **MongoDB Atlas Vector Search**, a **FastAPI embedding service**, **Hugging Face Transformers**, **Node.js**, and **React** to provide semantic document search and persistent conversational interactions.
 
 ## Features
 
@@ -11,7 +11,8 @@ The system combines **MongoDB Atlas Vector Search**, **Sentence Transformers**, 
   * Upload PDF documents through the application.
   * Extract document text and recursively split it into manageable chunks.
   * Preserve document structure by progressively splitting large sections using smaller separators.
-  * Generate semantic embeddings using Sentence Transformers.
+  * Generate normalized semantic embeddings using the dedicated FastAPI embedding service.
+  * Detect duplicate PDFs using a content hash before storing them.
   * Store document chunks and embeddings in MongoDB.
 
 * **Semantic Vector Search**
@@ -87,14 +88,17 @@ The system combines **MongoDB Atlas Vector Search**, **Sentence Transformers**, 
                          │ Embeddings
                          │
                   ┌──────┴──────┐
-                  │  FastAPI    │
-                  │ Embedding   │
-                  │  Service    │
-                  │             │
-                  │ Sentence    │
-                  │ Transformers│
+                  │ FastAPI Embedding │
+                  │      Service      │
+                  │                   │
+                  │ Hugging Face      │
+                  │ Transformers      │
                   └─────────────┘
 ```
+
+The embedding service is separated from the Node.js API so that model loading and
+vector generation remain isolated from request handling. The model is loaded lazily
+on the first embedding request and reused for subsequent requests.
 
 ## RAG Pipeline
 
@@ -102,6 +106,8 @@ The application follows a conversational Retrieval-Augmented Generation pipeline
 
 ```text
 PDF Upload
+    ↓
+Content Hash Check
     ↓
 Text Extraction
     ↓
@@ -119,7 +125,9 @@ Query / Context Retrieval
     ↓
 MongoDB Atlas Vector Search
     ↓
-Relevant Document Chunks
+Top 5 Candidate Chunks
+    ↓
+Relevance Filtering
     ↓
 Conversation Context + Retrieved Context
     ↓
@@ -130,7 +138,10 @@ Persist User Message + Assistant Response
 
 ### 1. Document Ingestion
 
-When a document is uploaded, its content is extracted and divided into smaller chunks using **recursive chunking**.
+When a document is uploaded, its content hash is checked against existing documents.
+Duplicate PDFs are rejected before text extraction or embedding generation. For a new
+document, its content is extracted and divided into smaller chunks using **recursive
+chunking**.
 
 Instead of blindly splitting the document at a fixed word boundary, the recursive splitter attempts to preserve meaningful document structure by progressively using smaller separators.
 
@@ -154,9 +165,14 @@ This produces chunks that are more likely to preserve semantic and structural co
 
 ### 2. Embedding Generation
 
-The application uses the `all-MiniLM-L6-v2` Sentence Transformer model to convert text chunks into numerical vector representations.
+The FastAPI embedding service uses the
+`sentence-transformers/paraphrase-MiniLM-L3-v2` checkpoint through Hugging Face
+Transformers to convert text chunks into numerical vector representations.
 
-These embeddings capture the semantic meaning of the text and allow semantically similar queries and document chunks to be matched.
+The service tokenizes input in batches of four, truncates inputs to 256 tokens, applies
+mean pooling with the attention mask, and L2-normalizes each vector. The model and
+tokenizer are loaded once on demand and reused. The resulting vectors have 384
+dimensions and allow semantically similar queries and document chunks to be matched.
 
 ### 3. Vector Storage
 
@@ -166,21 +182,27 @@ A MongoDB Atlas Vector Search index enables similarity-based retrieval over the 
 
 ### 4. Retrieval
 
-When a user asks a question:
+When a user asks a question, the backend sends the question to the embedding service
+and uses the resulting vector for MongoDB Atlas Vector Search:
 
 ```text
 User Question
       ↓
 Generate Query Embedding
       ↓
+Embedding Service
+      ↓
 MongoDB Vector Search
       ↓
-Retrieve Relevant Chunks
+Top 5 Candidate Chunks
       ↓
-Filter Low-Relevance Results
+Filter by Relevance Score
 ```
 
-The most semantically relevant chunks are selected as context for the generation step.
+The search uses up to 100 candidates and returns the five highest-scoring chunks.
+Questions whose best result scores below `0.75` receive an explicit no-relevant-
+information response. Only chunks scoring at least `0.80` are included in the
+generation context.
 
 ### 5. Conversational Memory
 
@@ -238,6 +260,9 @@ Current Question
 
 Conversation history helps the model understand follow-up questions, while retrieved document chunks provide factual information from the uploaded knowledge base.
 
+Responses are generated with `gpt-4.1-mini`. The backend stores the user message,
+assistant answer, source document metadata, and retrieved chunk details in MongoDB.
+
 ## Tech Stack
 
 ### Frontend
@@ -259,10 +284,11 @@ Conversation history helps the model understand follow-up questions, while retri
 ### RAG / AI
 
 * MongoDB Atlas Vector Search
-* Sentence Transformers
-* `all-MiniLM-L6-v2`
+* Hugging Face Transformers
+* `sentence-transformers/paraphrase-MiniLM-L3-v2`
 * FastAPI
 * Uvicorn
+* PyTorch
 * OpenAI API
 
 ### Development & Deployment
@@ -311,7 +337,7 @@ Create a `.env` file inside the backend directory:
 ```env
 PORT=5000
 MONGODB_URI=your_mongodb_connection_string
-EMBEDDING_SERVICE_URL=http://localhost:8000
+EMBEDDING_API=http://localhost:8000/embed
 OPENAI_API_KEY=your_openai_api_key
 ```
 
@@ -346,7 +372,7 @@ A typical configuration uses:
 }
 ```
 
-The `384` dimensions correspond to the `all-MiniLM-L6-v2` embedding model.
+The `384` dimensions correspond to the `paraphrase-MiniLM-L3-v2` embedding model.
 
 The index name used by the application is:
 
