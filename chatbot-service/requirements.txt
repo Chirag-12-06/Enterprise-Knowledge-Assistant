@@ -1,0 +1,11 @@
+langchain
+langchain-core
+langgraph
+langchain-openai
+langchain-huggingface
+langchain-mongodb
+
+sentence-transformers
+pymongo
+
+python-dotenv
