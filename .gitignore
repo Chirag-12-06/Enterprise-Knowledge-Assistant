@@ -30,5 +30,7 @@ venv/
 dist/
 build/
 
-
 embedding-service/services/.python-version
+
+# Sample files
+sample
