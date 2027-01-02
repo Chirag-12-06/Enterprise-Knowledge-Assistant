@@ -1,57 +1,102 @@
-from bson import ObjectId
 from datetime import datetime, timezone
+from bson import ObjectId
 
 from app.database.mongodb import mongodb
+from app.models.document import DocumentModel
 
 
 documents_collection = mongodb.get_collection("documents")
 
 
-def find_by_file_hash(file_hash: str):
-    return documents_collection.find_one({
-        "fileHash": file_hash
-    })
+def create_document(document: DocumentModel):
 
-
-def create_document(
-    file_hash: str,
-    file_name: str,
-    file_path: str
-):
     now = datetime.now(timezone.utc)
 
-    document = {
-        "fileHash": file_hash,
-        "originalFileName": file_name,
-        "filePath": file_path,
-        "totalChunks": 0,
-        "createdAt": now,
-        "updatedAt": now
-    }
+    document_data = document.model_dump(
+        by_alias=True,
+        exclude={"id", "created_at", "updated_at"},
+        exclude_none=True
+    )
 
-    result = documents_collection.insert_one(document)
+    document_data["createdAt"] = now
+    document_data["updatedAt"] = now
 
-    document["_id"] = result.inserted_id
+    result = documents_collection.insert_one(document_data)
+
+    document.id = str(result.inserted_id)
+    document.created_at = now
+    document.updated_at = now
 
     return document
 
 
+def find_by_file_hash(file_hash: str):
+
+    document = documents_collection.find_one({
+        "fileHash": file_hash
+    })
+
+    if document:
+        document["_id"] = str(document["_id"])
+
+        if document.get("knowledgeBaseId"):
+            document["knowledgeBaseId"] = str(
+                document["knowledgeBaseId"]
+            )
+
+        return DocumentModel.model_validate(document)
+
+    return None
+
+
 def get_all_documents():
-    return list(
-        documents_collection.find().sort("createdAt", -1)
+
+    documents = documents_collection.find().sort(
+        "createdAt", -1
     )
+
+    result = []
+
+    for document in documents:
+
+        document["_id"] = str(document["_id"])
+
+        if document.get("knowledgeBaseId"):
+            document["knowledgeBaseId"] = str(
+                document["knowledgeBaseId"]
+            )
+
+        result.append(
+            DocumentModel.model_validate(document)
+        )
+
+    return result
 
 
 def get_document_by_id(document_id: str):
+
     if not ObjectId.is_valid(document_id):
         return None
 
-    return documents_collection.find_one({
+    document = documents_collection.find_one({
         "_id": ObjectId(document_id)
     })
 
+    if document:
+        document["_id"] = str(document["_id"])
 
-def update_chunk_count(document_id: str, total_chunks: int):
+        if document.get("knowledgeBaseId"):
+            document["knowledgeBaseId"] = str(
+                document["knowledgeBaseId"]
+            )
+
+        return DocumentModel.model_validate(document)
+
+    return None
+
+
+def update_chunk_count(document_id: str, chunk_count: int):
+
     if not ObjectId.is_valid(document_id):
         return False
 
@@ -59,16 +104,17 @@ def update_chunk_count(document_id: str, total_chunks: int):
         {"_id": ObjectId(document_id)},
         {
             "$set": {
-                "totalChunks": total_chunks,
+                "chunkCount": chunk_count,
                 "updatedAt": datetime.now(timezone.utc)
             }
         }
     )
 
-    return result.modified_count > 0
+    return result.matched_count > 0
 
 
 def delete_document(document_id: str):
+
     if not ObjectId.is_valid(document_id):
         return False
 

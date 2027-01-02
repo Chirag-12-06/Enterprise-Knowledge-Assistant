@@ -17,16 +17,35 @@ class DocumentModel(BaseModel):
 
     title: str
 
-    original_file_name: str
+    original_file_name: str = Field(
+        alias="originalFileName"
+    )
 
-    file_hash: str
+    file_hash: str = Field(
+        alias="fileHash"
+    )
 
-    knowledge_base_id: Optional[str] = None
+    knowledge_base_id: Optional[str] = Field(
+        default=None,
+        alias="knowledgeBaseId"
+    )
 
-    uploaded_by: str = "system"
+    uploaded_by: str = Field(
+        default="system",
+        alias="uploadedBy"
+    )
 
-    chunk_count: int = 0
+    chunk_count: int = Field(
+        default=0,
+        alias="chunkCount"
+    )
 
-    created_at: Optional[datetime] = None
+    created_at: Optional[datetime] = Field(
+        default=None,
+        alias="createdAt"
+    )
 
-    updated_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        alias="updatedAt"
+    )

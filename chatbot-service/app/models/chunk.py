@@ -1,9 +1,20 @@
+from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ConfigDict,
+    field_validator
+)
 
 
 class ChunkMetadata(BaseModel):
+
+    model_config = ConfigDict(
+        populate_by_name=True
+    )
+
     page: Optional[int] = None
 
 
@@ -18,9 +29,13 @@ class ChunkModel(BaseModel):
         alias="_id"
     )
 
-    document_id: str
+    document_id: str = Field(
+        alias="documentId"
+    )
 
-    chunk_index: int
+    chunk_index: int = Field(
+        alias="chunkIndex"
+    )
 
     text: str
 
@@ -28,6 +43,16 @@ class ChunkModel(BaseModel):
 
     metadata: ChunkMetadata = Field(
         default_factory=ChunkMetadata
+    )
+
+    created_at: Optional[datetime] = Field(
+        default=None,
+        alias="createdAt"
+    )
+
+    updated_at: Optional[datetime] = Field(
+        default=None,
+        alias="updatedAt"
     )
 
     @field_validator("embedding")
